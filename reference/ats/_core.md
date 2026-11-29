@@ -53,6 +53,7 @@ it. One file per vendor makes that impossible to write, because there is nowhere
 | Trakstar Hire | `trakstar.md` |
 | Workable | `workable.md` |
 | Workday | `workday.md` |
+| Oracle Cloud HCM Recruiting (`*.fa.*.oraclecloud.com`) | `oracle.md` |
 
 ## Identify the ATS
 
@@ -64,6 +65,7 @@ Section = vendor name; BambooHR, Revolut and account walls → Hand off; Viterbi
 | `jobs.ashbyhq.com/<co>/<uuid>` (or company domain with Ashby form) | Ashby |
 | any `linkedin.com` job URL | Not a form. In `read` mode read its details for the employer's apply URL; in `email` mode resolve it off LinkedIn (`reference/sources/linkedin.md`). Easy Apply → the user's list |
 | `*.myworkdayjobs.com` | Workday |
+| `<co>.fa.<region>.oraclecloud.com/hcmUI/CandidateExperience/.../sites/<site>/job/<id>` | Oracle Cloud HCM Recruiting |
 | `jobs.lever.co/<co>/<id>`, `jobs.eu.lever.co/...` | Lever |
 | company careers domain with `/c/new`, `/applications/new`, `/applied` | Teamtailor |
 | `apply.workable.com/<co>/j/<id>` | Workable |

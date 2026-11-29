@@ -8,6 +8,16 @@ same text.
 
 For candidates who run a second job agent beside Seekter, or stop runs half-way.
 
+- **Scan, score, apply.** `/seekter-run` takes a run mode: `scan` sweeps and filters without opening a form and hands the survivors to a scout's intake through the scout's own writer (new setting `scout.intake`; `reference/sources/handoff.md` → "Scan for the scout"); `apply` works the handoff queue and the queue only.
+- **LinkedIn postings resolved to the employer's form.** New `seekter-job-resolver` agent (Haiku): the external apply link, the watchlist board, the careers site, then Indeed; returns FOUND, EASYAPPLY or NOT_FOUND. Easy Apply stays the user's.
+- **Weekly cap per application system.** New setting `apply_cap` (`per_site_per_week`, `per_run`; null = none), counted with `stats --by ats --since <monday>`. Over the cap = queued, not skipped.
+- **Quality gate before every submit** (`/seekter-run` §4 step 9.5) and a tailoring step (3.5): the posting's own wording only for what the fact bank proves. A failed gate is a hand-off. The form filler has a dry-run mode.
+- **Relocation that is paid for.** `posting.mjs` quotes a `relocation-offered` sentence (relocation package or assistance, housing stipend, corporate housing) as CHECK; "relocation assistance is not available" now reads as `no-relocation`. Handoff jobs get the same location check.
+- **Oracle Cloud HCM provider** (`scripts/providers/oracle.mjs`, slug `<host>/<siteNumber>`), with `reference/ats/oracle.md`.
+- **Hand-offs and problems notify on the phone and the Mac** in unattended runs; the report opens with a Problems section.
+- Fixed: `bannedPhrases` read only the first quoted phrase of each `·` group, so most of a profile's banned list was never checked.
+- Fixed: resume printing waited for a Chrome that never exits after `--print-to-pdf` on some macOS builds and failed after 120 s with the PDF already written; it now waits for the finished file and stops the browser.
+
 - **`check` reads other agents' trackers.** New setting `external_trackers`: a list of `{"name", "path"}` pointing at another agent's markdown applications table (Career Ops' `data/applications.md`, for example). Read-only. `check` prints `same company, applied by <agent>` and holds the company within `same_company_days`, exactly like one of Seekter's own applications; `check-many` tags the line `(<agent>)`. Only rows that mean an application went out (applied, responded, interview, offer, rejected) count. `settings --check` reports a path that is not a file.
 - **Already-applied check in the inbox.** Before the first form, `/seekter-run` sends one subagent through all mail for every company in the queue (`reference/sources/inbox.md` → "Already applied?"). A confirmation for the same role is recorded and the form is never opened; another role at the same company is held.
 - **One tab group per run.** A home tab keeps the group alive, since closing a group's last tab deletes it. Every application tab is titled `Seekter · <Company>`, and tabs outside the run's group (another agent's, the candidate's) are never touched.

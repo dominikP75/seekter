@@ -1198,6 +1198,22 @@ describe("posting read", () => {
     assert.equal(analyze("Tech stack\nen\nC1\nFigma\nadvanced", opts).verdict, "CLEAR");
   });
 
+  test("a paid move is quoted for the relocation track, a refused one is not read as paid", () => {
+    const paid = analyze("This role is based in Tampa, FL. We offer a relocation package and corporate housing for the first month.", opts);
+    assert.equal(paid.verdict, "CHECK");
+    assert.equal(paid.findings.find((f) => f.kind === "relocation-offered").level, "check");
+    const refused = analyze("Relocation assistance is not available for this role.", opts);
+    assert.deepEqual(refused.findings.map((f) => f.kind), ["no-relocation"]);
+    assert.equal(analyze("Our office is in Tampa, FL and the team meets on Tuesdays.", opts).verdict, "CLEAR");
+  });
+
+  test("no sponsorship closes the door only for a candidate who needs it", () => {
+    const line = "However, we are not able to sponsor visas at this time.";
+    assert.equal(analyze(line, opts).verdict, "CLOSER");
+    assert.equal(analyze(line, { ...opts, needsSponsorship: false }).verdict, "CLEAR");
+    assert.equal(analyze(line, { ...opts, needsSponsorship: false }).findings[0].level, "note");
+  });
+
   test("sponsorship, clearance and a remote country list without the home country are closers, with the quote", () => {
     const s = analyze("Great benefits.\nThe employer will not sponsor applicants for work visas.", opts);
     assert.equal(s.verdict, "CLOSER");
@@ -1455,6 +1471,20 @@ describe("resume engine", async () => {
   const cv = await import("../scripts/resume.mjs"); // the resume engine
   const example = JSON.parse(fs.readFileSync(path.join(REPO, "templates", "resume", "example.json"), "utf8"));
 
+  test("an entry marked involvement prints under its own heading, after the jobs", () => {
+    const data = cv.mergeResume({ ...example, sectionOrder: ["experience", "involvement"],
+      experience: [{ id: "j", company: "Paid Co", role: "Analyst", start: "2024-01", end: "present", bullets: ["Did work."] },
+        { id: "t", company: "Football Team", role: "Student-Athlete", start: "2023-08", end: "present", involvement: true, bullets: ["Played."] }] });
+    const html = cv.renderBody(data);
+    const at = (t) => html.indexOf(t);
+    assert.ok(at(">Experience<") < at("Paid Co") && at("Paid Co") < at(">Involvement<") && at(">Involvement<") < at("Football Team"));
+  });
+
+  test("every quoted banned phrase is read, not only the first of each group", () => {
+    const profile = '- Banned phrases: "passionate about", "eager to contribute" · "synergy", "leverage" · team player / go-getter\n';
+    assert.deepEqual(cv.bannedPhrases(profile), ["passionate about", "eager to contribute", "synergy", "leverage", "team player", "go-getter"]);
+  });
+
   test("the example renders every section in its order, with the header first", () => {
     const html = cv.renderBody(cv.mergeResume(example));
     const at = (s) => html.indexOf(s);
@@ -1468,7 +1498,7 @@ describe("resume engine", async () => {
     // seekter.dev stores the hidden sections, not the visible ones, so a resume written
     // before a section existed still shows it rather than blanking it out.
     const d = cv.mergeResume({ ...example, sectionOrder: ["experience", "summary"], hiddenSections: ["projects", "bogus"] });
-    assert.deepEqual(d.sectionOrder, ["experience", "summary", "projects", "education", "skills", "certifications", "languages"]);
+    assert.deepEqual(d.sectionOrder, ["experience", "summary", "involvement", "projects", "education", "skills", "certifications", "languages"]);
     assert.deepEqual(d.hiddenSections, ["projects"]);
     const html = cv.renderBody(d);
     assert.ok(!html.includes(">Projects<"));
@@ -1662,4 +1692,98 @@ test("add stores the resume type that went with an application", () => {
     assert.equal(r.rc, 0, r.err);
     assert.match(fs.readFileSync(path.join(tmp, r.out.trim().split("\n")[0]), "utf8"), /^resume: design-system-designer$/m);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+
+describe("oracle provider", async () => {
+  // Oracle Cloud HCM candidate experience: the public requisitions endpoint, mocked net.
+  const { default: oracle, live, posting } = await import("../scripts/providers/oracle.mjs");
+
+  const HOST = "bank.fa.oraclecloud.com";
+  const row = (i) => ({ Id: String(i), Title: `Role ${i}`, PrimaryLocation: "New York, NY, United States", WorkplaceType: i === 1 ? "Hybrid" : "" });
+  const fakeNet = (total, seen = []) => ({
+    queries: [],
+    json: async (url) => {
+      seen.push(url);
+      const off = Number(url.match(/offset=(\d+)/)[1]), lim = Number(url.match(/limit=(\d+)/)[1]);
+      const list = []; for (let i = off; i < Math.min(off + lim, total); i++) list.push(row(i + 1));
+      return { items: [{ TotalJobsCount: total, requisitionList: list }] };
+    },
+    status: async (url) => ({ status: 200, body: JSON.stringify({ items: url.includes("Id=%22111%22") ? [{ Id: "111" }] : [] }) }),
+  });
+
+  test("oracle: pages through the board, builds posting URLs, stops at the cap", async () => {
+    const seen = [];
+    const jobs = await oracle(`${HOST}/CX_1001`, fakeNet(450, seen));
+    assert.equal(jobs.length, 450);
+    assert.deepEqual(jobs[0], { title: "Role 1", location: "New York, NY, United States · Hybrid",
+      url: `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1001/job/1` });
+    assert.match(seen[0], /siteNumber=CX_1001/);
+    assert.equal((await oracle(`${HOST}/CX_1001`, fakeNet(6737))).length, 2000);
+  });
+
+  test("oracle: a slug in the wrong shape or an unreachable board is null", async () => {
+    assert.equal(await oracle("https://bank.fa.oraclecloud.com/CX_1001", fakeNet(1)), null);
+    assert.equal(await oracle("example.com/CX_1001", fakeNet(1)), null);
+    assert.equal(await oracle(`${HOST}/CX_1001`, { queries: [], json: async () => null }), null);
+  });
+
+  test("oracle: live() reads the requisition endpoint, null for other URLs", async () => {
+    const net = fakeNet(1);
+    assert.equal(await live(`https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1001/job/111`, net), "open");
+    assert.equal(await live(`https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1001/job/222`, net), "closed");
+    assert.equal(await live("https://acme.wd3.myworkdayjobs.com/External/job/x_R1", net), null);
+  });
+
+  test("oracle: posting() returns title, location and the description html", async () => {
+    const net = { json: async () => ({ items: [{ Title: "Analyst", PrimaryLocation: "Plano, TX", ExternalDescriptionStr: "<p>Do things</p>", ExternalQualificationsStr: "<p>Degree</p>" }] }) };
+    const p = await posting(`https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1001/job/9`, net);
+    assert.equal(p.title, "Analyst");
+    assert.match(p.html, /Do things[\s\S]*Degree/);
+    assert.equal(await posting("https://example.com/x", net), null);
+  });
+
+  test("workday: posting() reads the job endpoint, locations joined, null for other URLs", async () => {
+    const { posting: wdPosting } = await import("../scripts/providers/workday.mjs");
+    const seen = [];
+    const net = { json: async (url) => { seen.push(url); return { jobPostingInfo: { title: "Analyst", location: "Chicago, IL", additionalLocations: ["Phoenix, AZ"], remoteType: "Hybrid", jobDescription: "<p>Do things</p>" } }; } };
+    const p = await wdPosting("https://acme.wd3.myworkdayjobs.com/en-US/External/job/Chicago/Analyst_R1/apply", net);
+    assert.equal(p.title, "Analyst");
+    assert.equal(p.location, "Chicago, IL · Phoenix, AZ · Hybrid");
+    assert.equal(seen[0], "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/External/job/Chicago/Analyst_R1");
+    assert.equal(await wdPosting("https://example.com/job/x", net), null);
+  });
+});
+
+describe("chrome tabs", async () => {
+  // Which tabs a sweep closes, decided without Chrome: job tabs only, the furthest copy stays.
+  const { sweepPlan, tabKey } = await import("../scripts/chrome_tabs.mjs");
+  const tab = (id, title, url, window = "1") => ({ window, id, title, url });
+
+  test("a form step and its posting are one job", () => {
+    assert.equal(tabKey("https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210617464/apply/section/1"),
+      tabKey("https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210617464"));
+    assert.equal(tabKey("https://acme.wd1.myworkdayjobs.com/en-US/Ext/job/Chicago-IL/Analyst_R123/apply/applyManually"),
+      tabKey("https://acme.wd1.myworkdayjobs.com/en-US/Ext/job/Chicago-IL/Analyst_R123"));
+  });
+
+  test("dead job tabs close, personal tabs and the furthest copy of a job stay", () => {
+    const tabs = [
+      tab("1", "Watch a show", "https://example.com/show"),
+      tab("2", "New Tab", "chrome://newtab/"),
+      tab("3", "Workday is currently unavailable.", "https://community.workday.com/maintenance-page?d=1"),
+      tab("4", "Search Jobs", "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs"),
+      tab("5", "Apply", "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210809228/apply/email"),
+      tab("6", "Personal Info", "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210809228/apply/section/1"),
+      tab("7", "Seekter · FHLB (waiting on you)", "https://fhlbc.wd1.myworkdayjobs.com/en-US/Search/job/Chicago/Rotational-Analyst_R2600448/apply"),
+      tab("8", "Sent already", "https://job-boards.greenhouse.io/acme/jobs/1234567"),
+    ];
+    const done = new Set([tabKey("https://job-boards.greenhouse.io/acme/jobs/1234567")]);
+    const closed = sweepPlan(tabs, done).map((t) => t.id).sort();
+    assert.deepEqual(closed, ["2", "3", "4", "5", "8"]);
+  });
+
+  test("the only tab of a window is never closed, even blank", () => {
+    assert.deepEqual(sweepPlan([tab("1", "New Tab", "chrome://newtab/")]), []);
+  });
 });

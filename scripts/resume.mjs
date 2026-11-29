@@ -18,11 +18,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { ROOT, die, runMain, parseArgs, isMainModule } from "./seekter.mjs";
 
-export const SECTIONS = ["summary", "experience", "projects", "education", "skills", "certifications", "languages"];
+export const SECTIONS = ["summary", "experience", "involvement", "projects", "education", "skills", "certifications", "languages"];
 const CSS = path.join(ROOT, "templates", "resume", "resume.css");
 
 // ---------- reading: the same leniency as seekter-web's mergeResumeData ----------
@@ -256,8 +256,8 @@ export function bannedPhrases(profile) {
   const m = profile.match(/Banned phrases:?\**:?\s*(.+)/i);
   if (!m) return [];
   return m[1].replace(/\.$/, "").split("·").flatMap((p) => {
-    const quoted = p.match(/"([^"]+)"/);
-    if (quoted) return [quoted[1]];
+    const quoted = [...p.matchAll(/"([^"]+)"/g)].map((q) => q[1]);
+    if (quoted.length) return quoted;
     if (/\b(X|Y)\b|followed by|as filler|\{\{/.test(p)) return [];
     return p.split("/").map((x) => x.trim()).filter((x) => x && x.split(" ").length <= 4);
   });
@@ -467,7 +467,13 @@ function certification(c) {
 function sectionByKey(key, d) {
   switch (key) {
     case "summary": return d.summary?.trim() ? section("Summary", `<p class="cv-summary">${esc(d.summary)}</p>`) : "";
-    case "experience": return d.experience.length ? section("Experience", d.experience.map((e) => experience(e, d.layout === "compact")).join("")) : "";
+    // An entry marked `involvement: true` (a team, a club, a volunteer role) prints under its own
+    // heading, so unpaid roles do not read as jobs. Without the flag everything stays in Experience.
+    case "experience":
+    case "involvement": {
+      const list = d.experience.filter((e) => !!e.involvement === (key === "involvement"));
+      return list.length ? section(key === "involvement" ? "Involvement" : "Experience", list.map((e) => experience(e, d.layout === "compact")).join("")) : "";
+    }
     case "projects": return d.projects.length ? section("Projects", d.projects.map(project).join("")) : "";
     case "education": return d.education.length ? section("Education", d.education.map(education).join("")) : "";
     case "skills": return d.skills.length ? section("Skills", `<div class="cv-skills">${d.skills.map(skillRow).join("")}</div>`) : "";
@@ -539,14 +545,20 @@ export function findChrome() {
 export function printPdf(htmlFile, outFile) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "seekter-resume-"));
   try {
-    const r = spawnSync(findChrome(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+    // Some Chrome builds never exit after --print-to-pdf (measured 27 Nov 2026, macOS): waiting
+    // for the process timed out with a finished PDF on disk. So wait for the file, then stop it.
+    fs.rmSync(outFile, { force: true });
+    const child = spawn(findChrome(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
       `--user-data-dir=${profile}`, "--no-pdf-header-footer", "--run-all-compositor-stages-before-draw",
-      "--virtual-time-budget=15000", `--print-to-pdf=${outFile}`, pathToFileURL(htmlFile).href], { encoding: "utf8", timeout: 120000 });
-    if (r.error || !fs.existsSync(outFile) || fs.statSync(outFile).size === 0) {
-      die(`problem: the browser did not write ${outFile}${r.error ? ` (${r.error.message})` : ""}\n${(r.stderr || "").trim().split("\n").slice(-3).join("\n")}`);
-    }
+      "--virtual-time-budget=15000", `--print-to-pdf=${outFile}`, pathToFileURL(htmlFile).href], { stdio: "ignore" });
+    const complete = () => { try { return fs.readFileSync(outFile).subarray(-32).toString("latin1").includes("%%EOF"); } catch { return false; } };
+    const until = Date.now() + 120000;
+    while (!complete() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    child.kill();
+    if (!complete()) die(`problem: the browser did not write ${outFile} within 120 seconds`);
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true });
+    // The stopped browser can still be writing its throwaway profile for a moment.
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
   }
 }
 

@@ -11,7 +11,8 @@
 //   CLOSER   an explicit sentence ends it: posting in another language, a required language
 //            outside the profile's, no sponsorship, a clearance, a remote country list without
 //            the home country. The quote is the skip reason.
-//   CHECK    sentences about residence, right to work or time zones that need reading.
+//   CHECK    sentences about residence, right to work, time zones, or relocation (refused or
+//            paid for: a far-away office role is applied to only when the profile allows it).
 //   CLEAR    no restricting sentence at all, which is a tier-B apply, not a skip. The location
 //            in brackets still decides an office role (a single city in a region the profile
 //            does not relocate to is the profile's call, not a sentence this script can quote).
@@ -116,7 +117,7 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // The findings for one posting. `languages` are the profile's language codes, `home` its
 // country code; `locations` an explicit country list when the system gave one.
-export function analyze(text, { languages = ["en"], home = "", locations = [], remote = false } = {}) {
+export function analyze(text, { languages = ["en"], home = "", locations = [], remote = false, needsSponsorship = true } = {}) {
   const findings = [];
   const add = (kind, level, s) => { if (!findings.some((f) => f.kind === kind && f.quote === quote(s))) findings.push({ kind, level, quote: quote(s) }); };
   const homeNames = countryNames(home);
@@ -135,17 +136,23 @@ export function analyze(text, { languages = ["en"], home = "", locations = [], r
   const zone = /\b(time ?zones?|CET|CEST|GMT|UTC|EST|PST|overlap)\b/;
   const others = allCountries().filter((n) => !homeNames.includes(n));
   const onlyIn = new RegExp(`\\b(within|only (in|from)|from|based in|located in|resident in|reside in|living in)\\s+(the\\s+)?(${others.map(escape).join("|")})\\b`, "i");
-  const noMove = /\b(do not|don't|cannot|can't|unable to)\b[^.]{0,20}\boffer\b[^.]{0,20}\b(relocation|remote)|\bno relocation\b|relocation (is )?not (offered|available|possible)/i;
+  const noMove = /\b(do not|don't|cannot|can't|unable to)\b[^.]{0,20}\boffer\b[^.]{0,20}\b(relocation|remote)|\bno relocation\b|relocation( assistance| support| package)? (is )?not (offered|available|possible|provided)/i;
+  // The other half of the relocation track: a posting that pays for the move. The profile decides
+  // whether a far-away role is worth it; this only quotes the sentence that offers it.
+  const movePaid = /\brelocation (assistance|package|support|stipend|bonus|benefits?|reimbursement)\b|\bhousing (stipend|allowance|assistance|support)\b|\bcorporate housing\b|\b(offer|offers|provide|provides|cover|covers)\b[^.]{0,30}\brelocat/i;
 
   for (const s of sentences(text)) {
     if (needRe.test(s)) add("language-required", optional.test(s) ? "check" : "closer", s);
-    if (sponsor.test(s)) add("sponsorship", "closer", s);
+    // A candidate who never needs sponsorship (a citizen of the home country) loses nothing to it.
+    // shortcut: assumes such a candidate only applies inside the home country, which the location rules hold.
+    if (sponsor.test(s)) add("sponsorship", needsSponsorship ? "closer" : "note", s);
     if (clearance.test(s)) add("clearance", "closer", s);
     if (residence.test(s)) add(homeRe && homeRe.test(s) ? "home-listed" : "residence", homeRe && homeRe.test(s) ? "note" : "check", s);
     else if (homeRe && homeRe.test(s)) add("home-listed", "note", s);
     if (zone.test(s)) add("timezone", "check", s);
     if (onlyIn.test(s) && !(homeRe && homeRe.test(s))) add("country-scope", "check", s);
     if (noMove.test(s)) add("no-relocation", "check", s);
+    else if (movePaid.test(s)) add("relocation-offered", "check", s);
   }
 
   // Boards that list languages as structured fields (justjoin.it, rocketjobs.pl: a language code
@@ -170,7 +177,7 @@ export function analyze(text, { languages = ["en"], home = "", locations = [], r
 function profileOptions() {
   try {
     const s = settings();
-    return { languages: s.languages || ["en"], home: (s.freehire || {}).home_country || "" };
+    return { languages: s.languages || ["en"], home: (s.freehire || {}).home_country || "", needsSponsorship: s.needs_sponsorship !== false };
   } catch {
     return { languages: ["en"], home: "" };
   }
