@@ -25,13 +25,30 @@ export default async function board(slug, net) {
   return reachable ? [...seen.values()] : null;
 }
 
-// Is one posting still open? The career site's own job endpoint answers 404 "not found" once
-// the posting is gone. The URL carries tenant, site and the posting's path.
-export async function live(url, net) {
+// The career site's own job endpoint for a posting URL (tenant, site and the posting's path).
+function jobApi(url) {
   const m = url.match(/\/\/([\w-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([\w-]+)(\/job\/[^?#]+?)(?:\/apply[^?#]*)?(?:[?#]|$)/);
   if (!m) return null;
   const [, tenant, wd, site, jobPath] = m;
-  const r = await net.status(`https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${jobPath}`);
+  return `https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${jobPath}`;
+}
+
+// The posting's text. The HTML page renders client-side and has no text, so read the endpoint.
+export async function posting(url, net) {
+  const api = jobApi(url);
+  if (!api) return null;
+  const d = await net.json(api);
+  const j = d && d.jobPostingInfo;
+  if (!j || !j.title) return null;
+  return { title: j.title, location: [j.location, ...(j.additionalLocations || []), j.remoteType].filter(Boolean).join(" · "),
+    html: j.jobDescription || "" };
+}
+
+// Is one posting still open? The job endpoint answers 404 "not found" once the posting is gone.
+export async function live(url, net) {
+  const api = jobApi(url);
+  if (!api) return null;
+  const r = await net.status(api);
   if (r.status === 200) return "open";
   if (r.status === 404) return "closed";
   // A withdrawn posting answers 403 with errorCode "S22"; any other 403 says nothing.

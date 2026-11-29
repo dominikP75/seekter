@@ -5,17 +5,42 @@
   "same_company_days": 30,
   "_same_company_exempt": "Companies large enough that one team's hiring says nothing about another's, such as Amazon, Google or Microsoft. A posting at a company listed here is never held by same_company_days; `check` still shows the earlier roles, so read them for a repost of the same role. Names match the way the hold does: the same name, or whole words of it.",
   "same_company_exempt": [],
+  "_external_trackers": "Other job agents applying for you beside Seekter, such as Career Ops. Each entry is {\"name\": \"Career Ops\", \"path\": \"<absolute path to its applications table>\"}: a markdown table with Company and Status columns (Role and Date are read when present). Seekter only reads these files. `check` and `check-many` print the matching rows and hold the company exactly as one of Seekter's own applications would (same_company_days), so the two agents never apply to the same company twice. Rows marked evaluated, discarded or skipped are ignored.",
+  "external_trackers": [],
   "_easy_apply_min_fit": "The report's list of LinkedIn postings you send yourself (Easy Apply, or no employer board found) is sorted by fit score, 1-5. Postings scored below this number are left out of that list and given as one count line instead; ask for them and they are shown. 1 shows them all. It never shortens what Seekter applies to itself: there the score only orders. See /seekter-run section 7.",
   "easy_apply_min_fit": 1,
+  "_apply_cap": "Weekly pacing per application system, so no one system sees a burst from one candidate. per_site_per_week = most applications per form system (greenhouse, workday, oracle, indeed...) Monday to Sunday, counted with `node scripts/seekter.mjs stats --by ats --since <monday>`; per_run = most forms in one run. null = no cap. Postings over a cap stay queued for next week. See /seekter-run section 4.",
+  "apply_cap": {
+    "per_site_per_week": null,
+    "per_run": null
+  },
   "languages": [
     "en"
   ],
+  "_needs_sponsorship": "false when the candidate never needs a visa sponsor where they apply (a citizen or permanent resident of the home country who does not relocate abroad). A posting's \"we do not sponsor visas\" is then a note, not a closer, in posting.mjs. true (default) keeps it a closer.",
+  "needs_sponsorship": true,
+  "_chrome_app": "The browser scripts/chrome_tabs.mjs asks for every open tab (macOS). Empty = \"Google Chrome\". Give the app's full path when two copies of Chrome run, e.g. \"/Applications/Google Chrome.app\".",
+  "chrome_app": "",
   "blocked_domains": [
     "gambling",
     "adult"
   ],
   "title_keep": "",
   "title_drop": "junior|intern|graduate|werkstudent|praktik|apprentice|head of|director|vp of|chief",
+  "_sources": "sweep: true runs Seekter's own searches (freehire, the employer watchlist, HN, boards, LinkedIn). false skips all of them: only the handoff queue and links the user brings still run. Use false when another agent scouts for you.",
+  "sources": {
+    "sweep": true
+  },
+  "_handoff": "A queue another agent (a scout such as Career Ops) fills for Seekter to apply to. path = the queue file (empty = no queue). tracker_dir = that agent's folder when Seekter should also set the row's status there (empty = Seekter's tracker only). min_fit = lowest score of that agent that qualifies, over Seekter's own minimum. See reference/sources/handoff.md.",
+  "handoff": {
+    "path": "",
+    "tracker_dir": "",
+    "min_fit": 3.5
+  },
+  "_scout": "A scout that scores Seekter's finds before Seekter applies (Career Ops). intake = that scout's folder. Empty = scan runs keep their finds in runs/<date>/queue-A.md. See reference/sources/handoff.md, \"Scan for the scout\".",
+  "scout": {
+    "intake": ""
+  },
   "freehire": {
     "_categories": "freehire's own taxonomy. A discipline is usually spread over several, so query each one. Run `curl -A seekter 'https://freehire.me/api/v1/jobs/facets?q=<target title>'` to see the categories and counts for this candidate's field.",
     "queries": [],
