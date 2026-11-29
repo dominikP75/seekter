@@ -46,6 +46,7 @@
 
 ## Optional sections that are easy to miss (measured 28 Nov 2026)
 - My Experience → Education has an optional **Field of Study** per school, and a separate **Languages** section (language, fluent yes/no, and per-skill levels: comprehension, reading, speaking, writing). Both are optional and both are read by recruiters: fill them from the profile.
+- **Enter every school, and every language, in one session, and never delete a row to get past an error.** Measured 28 Nov 2026 on two tenants: an education block saved in an earlier session vanished when a new one was added, and on another tenant language rows deleted after a "Duplicate language entries are not allowed" error stayed on the server, so every new language row failed the same way until the draft was deleted and refilled. Add all schools and both languages before the first Save and Continue on My Experience.
 - A search-prompt field (How did you hear, school, field of study) picks the first match when Return is pressed. Click the option instead.
 - Some tenants' "How Did You Hear" lists show "No items" in every category; that is the tenant's list, not a loading problem.
 - Field of Study is a virtualized list: scroll its container (scrollTop) until the label renders, then click the option's radio by coordinates; a JS click on the option only highlights it.
