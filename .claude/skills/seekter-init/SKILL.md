@@ -58,6 +58,7 @@ The goal is a complete `profile/profile.md` (from `templates/profile.md`) and `p
 
 ## Writing the files
 
+- `profile/apply.md`: a faithful condensation of `profile/profile.md` sections 1-9 for the form filler (no rule, banned phrase, number or standard answer dropped or invented); regenerate it whenever `profile.md` changes.
 - `profile/profile.md`: copy `templates/profile.md`, replace every `{{…}}`. Remove table rows that don't apply rather than leaving placeholders. Leave no `{{` in the finished file (check with grep).
 - `profile/settings.json`: valid JSON, and `node scripts/seekter.mjs settings --check` passes. It lists the settings still on their defaults; read that list out so the user knows what they can change by hand.
 - Keep the user's exact words for rules they state; quote them in the profile, as they're the ground truth later.

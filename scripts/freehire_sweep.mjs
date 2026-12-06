@@ -7,7 +7,7 @@
 //   node scripts/freehire_sweep.mjs --detail N   # grep eligibility lines for candidate N (or all)
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
+import { ROOT, TODAY, seenStore, mergeDay, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
 import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape } from "./_shared.mjs";
 
 const OUT = path.join(ROOT, "runs", TODAY);
@@ -52,6 +52,9 @@ async function sweep() {
   require("queries", "categories", "title_keep");
   // A home-country-only candidate sweeps by `countries` alone; one of the two must be set.
   if (!(truthy(FH.regions) || truthy(FH.home_country))) require("regions");
+  const days = String(WINDOW ?? FH.window_days ?? 3);
+  if (!/^\d+$/.test(days)) die(`problem: window must be a whole number of days, got "${days}"`);
+  const window = Number(days);
   const jobs = [];
   for (const q of FH.queries) for (const c of FH.categories) for (const r of FH.regions || []) {
     jobs.push({ q, category: c, work_mode: "remote", regions: r });
@@ -65,11 +68,12 @@ async function sweep() {
   const drop = pyRegex(CFG.title_drop || "(?!)", "title_drop");
   const blocked = new Set(CFG.blocked_domains ?? ["gambling"]);
   const langs = new Set(CFG.languages ?? ["en"]);
-  const window = parseInt(FH.window_days ?? 3, 10);
+  // --window N overrides window_days for one run (the Friday catch-up reads the whole week).
   const tracked = new Set(allApps().map((r) => r.job_key));
+  const seen = seenStore("freehire");
   const now = Date.now();
   const out = [];
-  const stats = { raw: rows.size, closed: 0, sector: 0, language: 0, title: 0, stale: 0, tracked: 0 };
+  const stats = { raw: rows.size, closed: 0, sector: 0, language: 0, title: 0, stale: 0, tracked: 0, seen: 0 };
   for (const [s, j] of rows) {
     const e = j.enrichment || {};
     if (j.closed_at) { stats.closed++; continue; }
@@ -79,19 +83,24 @@ async function sweep() {
     if (!keep.test(t) || drop.test(t)) { stats.title++; continue; }
     const age = ageDays(j.posted_at || j.created_at, now);
     if (age > window) { stats.stale++; continue; }
-    let url = (j.url || "").replace(/[?&]utm_[^&]*/g, "");
+    // Greenhouse rows can arrive without a url; external_id "<board>:<id>" names the posting.
+    const gh = j.source === "greenhouse" && /^([\w-]+):(\d+)$/.exec(j.external_id || "");
+    let url = (j.url || (gh ? `https://job-boards.greenhouse.io/${gh[1]}/jobs/${gh[2]}` : "")).replace(/[?&]utm_[^&]*/g, "");
     if (!url.includes("?")) url = url.replace("&", "?");
     if (tracked.has(jobKey(url))) { stats.tracked++; continue; }
+    if (!ALL && seen.has(s)) { stats.seen++; continue; }
     const co = j.company;
     out.push({ slug: s ?? null, title: t, company: (isObj(co) ? co.name : co) ?? null, location: j.location ?? null,
       countries: j.countries ?? null, regions: j.regions ?? null, work_mode: j.work_mode ?? null, age, url,
       domains: e.domains ?? null, reality: (j.reality || {}).class ?? null });
   }
+  for (const o of out) seen.add(o.slug);
   out.sort((a, b) => a.age - b.age);
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, "freehire.json"), JSON.stringify(out, null, 1), "utf8");
+  const day = mergeDay(path.join(OUT, "freehire.json"), out);
+  seen.save();
   console.log(pyDumps(stats), `→ ${out.length} candidates  (runs/${TODAY}/freehire.json)`);
-  out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`));
+  const at = new Map(day.map((o, i) => [o.url, i])); // --detail numbers are positions in the day's file
+  out.forEach((o) => console.log(`${String(at.get(o.url)).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`));
 }
 
 async function detail(which) {
@@ -112,9 +121,13 @@ async function detail(which) {
   }
 }
 
+let WINDOW = null, ALL = false; // --all: list postings seen on earlier runs too
+
 async function main() {
-  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/freehire_sweep.mjs [--detail N]",
-    options: { detail: { default: null } } });
+  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/freehire_sweep.mjs [--detail N] [--window DAYS] [--all]",
+    options: { detail: { default: null }, window: { default: null }, all: { flag: true } } });
+  WINDOW = a.window;
+  ALL = a.all;
   try { CFG = settings(); } catch (e) {
     if (e instanceof SettingsError) die(`problem: profile/settings.json is not valid: ${e.message}`);
     throw e;

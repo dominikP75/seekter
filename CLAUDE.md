@@ -6,17 +6,21 @@ Seekter is a job-search agent that runs inside Claude Code: it searches job sour
 
 | Path | What | Git |
 |---|---|---|
-| `.claude/skills/seekter-*/SKILL.md` | The six commands: `/seekter-init`, `/seekter-run`, `/seekter-log`, `/seekter-interview`, `/seekter-report`, `/seekter-git` | tracked |
+| `.claude/skills/seekter-*/SKILL.md` | The seven commands: `/seekter-init`, `/seekter-run`, `/seekter-apply` (one job from a link), `/seekter-log`, `/seekter-interview`, `/seekter-report`, `/seekter-git` | tracked |
 | `reference/sources/` | One file per job source: `_core.md` (always read) plus `your-links.md`, `freehire.md`, `linkedin.md` (alert emails; read-only mode with limits), one per board, `inbox.md` | tracked |
 | `reference/employers/` | `catalog.json`, the shared list of companies Seekter can read directly, with where each one hires; `README.md` says what may go in (public facts only) | tracked |
 | `reference/ats/` | One file per application form system: `_core.md` (universal rules, the identify table, the hand-off list) plus `greenhouse.md`, `ashby.md`, `workday.md`, `lever.md`… | tracked |
 | `templates/` | Profile and search-config templates that `/seekter-init` fills | tracked |
-| `scripts/seekter.mjs` | Tracker CLI: check, check-many, add, move, list, index, stats (`--by <field>` breaks sent, replies and interviews down by source, form system, title, fit…) | tracked |
+| `scripts/seekter.mjs` | Tracker CLI: check, check-many, add, move, list, index, stats (`--by <field>` breaks sent, replies and interviews down by source, form system, title, fit…). `check` and `check-many` also read other job agents' tables named in `external_trackers` (read-only) and hold a company one of them applied to | tracked |
 | `scripts/freehire_sweep.mjs` | Step 1 API sweep with the profile's queries | tracked |
 | `scripts/employer_sweep.mjs` | Step 1 API sweep of the employer watchlist (`employers` in settings) and, with `--hn`, the monthly HN "Who is hiring?" thread | tracked |
 | `scripts/live.mjs` | Is a posting still open? Asks its own system right before a form: OPEN, CLOSED or UNKNOWN | tracked |
 | `scripts/posting.mjs` | Reads a posting's text from its own system (or a saved file for LinkedIn), saves it, and prints CLOSER, CHECK or CLEAR with the quoted sentence: another language, a required language, no sponsorship, a clearance, a country list without the home country, residence and time-zone lines. The mechanical half of triage; fit stays a judgement | tracked |
+| `scripts/preflight.mjs` | One command before a form: tracker check, live, posting and open-tab look; prints GO or STOP, the posting file, and whether `profile/apply.md` (condensed profile for the form filler) is fresh | tracked |
+| `scripts/applied.mjs` | After a confirmed submission: `add` to the tracker, remove the `runs/open-tabs.md` row, note it in a root `status.md` if there is one | tracked |
+| `scripts/top.mjs` | Top 10 untracked, non-senior candidates from the newest sweep files | tracked |
 | `scripts/claims.mjs` | Holds a cover letter or free-text answer to the profile before it goes into a form: numbers not in the facts, banned phrases, sentences already sent to another company | tracked |
+| `scripts/greenhouse_fill.js` | Browser-side: fills the text fields of a `job-boards.greenhouse.io` form from a values object in one `javascript_tool` call; reports dropdowns, phone and unfilled required fields; never clicks or ticks. Usage in `reference/ats/greenhouse-digest.md` | tracked |
 | `scripts/providers/` | One file per application system the watchlist reads (Greenhouse, Ashby, Lever, Workable, SmartRecruiters, Recruitee, Personio, Teamtailor, Workday, PeopleForce, Pinpoint, amazon.jobs); the contract is in its README | tracked |
 | `scripts/resume.mjs` | Resume engine: one master resume (`profile/resume/json/resume.json`: facts, a tagged bullet pool, resume types) printed per type into `profile/resume/` by the local Chrome; `validate` holds it to the profile. Look in `templates/resume/resume.css` | tracked |
 | `scripts/catalog.mjs` | The shared lists `/seekter-init` shows: job platforms (`reference/sources/platforms.json`) and companies hiring from their own career sites (`reference/employers/catalog.json`), filtered to one candidate's country and field; `--add` writes the companies to the watchlist | tracked |

@@ -25,6 +25,7 @@ The companies come from `employers` in `profile/settings.json`, one row per comp
 | `pinpoint` | the subdomain, as in `<slug>.pinpointhq.com` | `<slug>.pinpointhq.com/postings.json` (`{data: [...]}`; a made-up subdomain answers 404) |
 | `amazon` | always `amazon` | `www.amazon.jobs/en/search.json?base_query=<query>` per profile query, 100 a page, three pages; one role posted in several offices is merged into one entry. Applying needs the candidate's amazon.jobs account |
 | `workday` | `<tenant>.<wdN>/<site>`, read off a posting URL: `cloudera.wd5.myworkdayjobs.com/External_Career` → `cloudera.wd5/External_Career` | `<host>/wday/cxs/<tenant>/<site>/jobs`, one search per `freehire.queries` term, 20 a page, 3 pages |
+| `oracle` | `<host>/<siteNumber>`, read off a posting URL: `jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210787708` → `jpmc.fa.oraclecloud.com/CX_1001` | `<host>/hcmRestApi/resources/latest/recruitingCEJobRequisitions` (finder `findReqs`), newest first, 200 a page, capped at 2000 postings |
 
 Each system is one file in `scripts/providers/`, named after the `ats` value; `scripts/providers/README.md` has the three-line contract for adding another.
 

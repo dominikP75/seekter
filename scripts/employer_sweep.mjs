@@ -11,7 +11,7 @@
 // tracker. What is left still needs its location line read before anything is filled.
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
+import { ROOT, TODAY, seenStore, mergeDay, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
 import { getJson, getText, sleep, pyRegex, htmlUnescape } from "./_shared.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -51,6 +51,9 @@ const writeOut = (name, data) => {
 async function employers() {
   const [keep, drop] = titleFilters();
   const tracked = new Set(allApps().map((r) => r.job_key));
+  const seenBefore = seenStore("employers");
+  const where = CFG.location_keep ? pyRegex(CFG.location_keep, "location_keep") : null;
+  let repeat = 0;
   const watch = CFG.employers || [];
   if (!watch.length) {
     die("No employers in profile/settings.json yet. Add {name, ats, slug} rows " +
@@ -66,15 +69,22 @@ async function employers() {
       seen += jobs.length;
       for (const j of jobs) {
         if (!keep.test(j.title) || drop.test(j.title)) continue;
+        // no location stated, or only a count ("2 Locations"): keep it to be read
+        if (where && j.location && !/^\d+ locations\b/i.test(j.location) && !where.test(j.location)) continue;
         if (tracked.has(jobKey(j.url))) continue;
+        if (!ALL && seenBefore.has(jobKey(j.url))) { repeat++; continue; }
         out.push({ company: e.name ?? null, ...j });
       }
     }
     if (i < watch.length - 1) await sleep(GAP);
   }
-  writeOut("employers.json", out);
+  for (const o of out) seenBefore.add(jobKey(o.url));
+  const day = mergeDay(path.join(OUT, "employers.json"), out);
+  seenBefore.save();
   console.log(`${watch.length} boards, ${seen} postings → ${out.length} candidates  (runs/${TODAY}/employers.json)`);
-  out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.company} | ${o.title} | ${[...o.location].slice(0, 60).join("")} | ${o.url}`));
+  const at = new Map(day.map((o, i) => [o.url, i]));
+  out.forEach((o) => console.log(`${String(at.get(o.url)).padStart(2)} | ${o.company} | ${o.title} | ${[...o.location].slice(0, 60).join("")} | ${o.url}`));
+  if (repeat) console.log(`${repeat} postings skipped: listed on an earlier run (--all shows them)`);
   for (const p of problems) console.log("problem:", p);
 }
 
@@ -103,8 +113,11 @@ async function hn() {
   out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.remote ? "R" : "-"} | ${[...o.header].slice(0, 150).join("")} | ${o.url}`));
 }
 
+let ALL = false; // --all: list postings seen on earlier runs too
+
 async function main() {
-  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/employer_sweep.mjs [--hn]", options: { hn: { flag: true } } });
+  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/employer_sweep.mjs [--hn] [--all]", options: { hn: { flag: true }, all: { flag: true } } });
+  ALL = a.all;
   try { CFG = settings(); } catch (e) {
     if (e instanceof SettingsError) die(`problem: profile/settings.json is not valid: ${e.message}`);
     throw e;

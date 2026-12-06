@@ -1,6 +1,7 @@
 # Workday
 
 - **Account:** mandatory (also for "Apply Manually"); human creates/signs in, Claude fills.
+- **Straight to the account page:** `<job url>/apply/applyManually` opens the Create Account form directly on most tenants. Some tenants open a social Sign In page instead (Apple / Google / LinkedIn / email): there, Sign in with email leads to a Sign In form with a Create Account link below it.
 - **Start:** **Apply Manually**. Don't use "Autofill with Resume" (broken experience blocks). Cleanup helper, 1 s between calls:
   ```js
   window.DEL=function(){var b=[...document.querySelectorAll('button')].filter(function(e){return /delete/i.test((e.innerText||'')+(e.getAttribute('aria-label')||''))&&e.getBoundingClientRect().width>0;});
@@ -41,3 +42,15 @@
 - **"Citizenship Status for Country of Application" asks about the job's country, not the candidate's nationality.** It is a two-level prompt (country, then status). Typing the candidate's own country finds nothing, which reads as "my country is missing" and nearly cost a relocation application (19 Oct, a New Zealand tenant). Search the job's country instead and pick its non-citizen option (there it was "Non-citizen (New Zealand)" beside Citizen, Permanent Resident and Resident).
 - **Traps:** School list returning "No items." → delete the optional education block. Only the Data Privacy Notice is required on tenants that have one.
 - **Submit / save:** Save and Continue often — a session drop (`Something went wrong ... Error Code: VPS|...`) loses the unsaved page. Buttons may need two clicks; check `completed step N of 5`.
+- **A Workday sign-in stays in the tab it was made in.** Measured 1 Dec 2026: the candidate signed in on a tenant's `/apply/applyManually` tab, the same URL opened in a new tab showed the Create Account screen, and closing the old tab lost the session. When the candidate has signed in, fill that exact tab (move it into the group, or ask them to). Never reopen the URL and close the signed-in tab.
+- **A draft that errors on every Save and Continue:** when `Something went wrong ... Error Code: VPS|...` comes back on each attempt to leave My Information (3 tries, 2 reloads, the page reopening on step 1), the saved draft itself is broken (measured 28 Nov 2026 on one tenant, twice). Retrying does not help. Hand off: the candidate either deletes the draft in Candidate Home and applies fresh, or submits by hand. Deleting a draft is the candidate's call.
+
+## Optional sections that are easy to miss (measured 28 Nov 2026)
+- My Experience → Education has an optional **Field of Study** per school, and a separate **Languages** section (language, fluent yes/no, and per-skill levels: comprehension, reading, speaking, writing). Both are optional and both are read by recruiters: fill them from the profile.
+- **Enter every school, and every language, in one session, and never delete a row to get past an error.** Measured 28 Nov 2026 on two tenants: an education block saved in an earlier session vanished when a new one was added, and on another tenant language rows deleted after a "Duplicate language entries are not allowed" error stayed on the server, so every new language row failed the same way until the draft was deleted and refilled. Add all schools and both languages before the first Save and Continue on My Experience.
+- A search-prompt field (How did you hear, school, field of study) picks the first match when Return is pressed. Click the option instead.
+- On some tenants, picking LinkedIn under "Social Media" in "How Did You Hear" adds a required "What's their name or email address?" referrer field (measured 5 Dec 2026). With no referrer, pick another option that is true, such as the company's own career site.
+- Some tenants' "How Did You Hear" lists show "No items" in every category; that is the tenant's list, not a loading problem.
+- Field of Study is a virtualized list: scroll its container (scrollTop) until the label renders, then click the option's radio by coordinates; a JS click on the option only highlights it.
+- On some tenants the only Back control raises "Discard Application?": add Field of Study and Languages on My Experience before leaving it, because there is no way back without discarding.
+- The "Resume/CV" upload on My Experience takes several files. With no separate cover-letter field, upload the cover letter there as a second file (PDF named `<First>_<Last>_Cover_Letter_<Company>.pdf`), next to the resume. Measured 28 Nov 2026: applications went out with the resume alone because the letter "had no field".

@@ -4,6 +4,38 @@ The version is the git tag; there is no version file. Each release is also on
 [the releases page](https://github.com/selfishprimate/seekter/releases) with the
 same text.
 
+## Unreleased
+
+For candidates who run a second job agent beside Seekter, or stop runs half-way.
+
+- `same_company_days: false` in the settings turns the same-company window off; a live interview or offer still holds.
+- `/seekter-apply <url>` applies to one job without loading the full run skill, and a `seekter-searcher` agent (Haiku) searches outside the main chat and returns at most five jobs. Neither has had a live run yet.
+- **Fewer tokens per application.** New `preflight.mjs`, `applied.mjs` and `top.mjs`; the form filler reads a condensed `profile/apply.md`; freehire Greenhouse rows without a URL get one.
+- **Scan, score, apply.** `/seekter-run` takes a run mode: `scan` sweeps and filters without opening a form and hands the survivors to a scout's intake through the scout's own writer (new setting `scout.intake`; `reference/sources/handoff.md` → "Scan for the scout"); `apply` works the handoff queue and the queue only.
+- **LinkedIn postings resolved to the employer's form.** New `seekter-job-resolver` agent (Haiku): the external apply link, the watchlist board, the careers site, then Indeed; returns FOUND, EASYAPPLY or NOT_FOUND. Easy Apply stays the user's.
+- **Weekly cap per application system.** New setting `apply_cap` (`per_site_per_week`, `per_run`; null = none), counted with `stats --by ats --since <monday>`. Over the cap = queued, not skipped.
+- **Quality gate before every submit** (`/seekter-run` §4 step 9.5) and a tailoring step (3.5): the posting's own wording only for what the fact bank proves. A failed gate is a hand-off. The form filler has a dry-run mode.
+- **Relocation that is paid for.** `posting.mjs` quotes a `relocation-offered` sentence (relocation package or assistance, housing stipend, corporate housing) as CHECK; "relocation assistance is not available" now reads as `no-relocation`. Handoff jobs get the same location check.
+- **Oracle Cloud HCM provider** (`scripts/providers/oracle.mjs`, slug `<host>/<siteNumber>`), with `reference/ats/oracle.md`.
+- **Hand-offs and problems notify on the phone and the Mac** in unattended runs; the report opens with a Problems section.
+- Fixed: `bannedPhrases` read only the first quoted phrase of each `·` group, so most of a profile's banned list was never checked.
+- Fixed: resume printing waited for a Chrome that never exits after `--print-to-pdf` on some macOS builds and failed after 120 s with the PDF already written; it now waits for the finished file and stops the browser.
+
+- **`check` reads other agents' trackers.** New setting `external_trackers`: a list of `{"name", "path"}` pointing at another agent's markdown applications table (Career Ops' `data/applications.md`, for example). Read-only. `check` prints `same company, applied by <agent>` and holds the company within `same_company_days`, exactly like one of Seekter's own applications; `check-many` tags the line `(<agent>)`. Only rows that mean an application went out (applied, responded, interview, offer, rejected) count. `settings --check` reports a path that is not a file.
+- **Already-applied check in the inbox.** Before the first form, `/seekter-run` sends one subagent through all mail for every company in the queue (`reference/sources/inbox.md` → "Already applied?"). A confirmation for the same role is recorded and the form is never opened; another role at the same company is held.
+- **One tab group per run.** A home tab keeps the group alive, since closing a group's last tab deletes it. Every application tab is titled `Seekter · <Company>`, and tabs outside the run's group (another agent's, the candidate's) are never touched.
+- **Resuming without duplicate tabs.** Every application tab is written to `runs/open-tabs.md` when it opens. The next run lists the ones it cannot reach, waits for the candidate to close them, then reopens each once and finishes them before any new posting.
+- Paylocity: work-history dates must be typed for real (the setter leaves them empty on the review page); custom dropdowns are picked by option element, not by coordinate.
+- **Sweeps stop repeating themselves.** The freehire and employer watchlist sweeps remember what they listed (`runs/seen-<name>.json`, kept 30 days) and skip it on later runs; `--all` shows everything again. A second sweep the same day adds to that day's file instead of overwriting it.
+- **`freehire_sweep.mjs --window DAYS`** overrides `freehire.window_days` for one run. A value that is not a whole number stops the run instead of turning the age cut off.
+- **New setting `location_keep`:** an optional regex on each watchlist posting's location. A posting with no location, or only a count such as "2 Locations", is kept; empty means every location.
+- **Closing a tab keeps the Claude tab group.** While other application tabs wait, `chrome_tabs.mjs close` and `sweep` park a finished tab on `about:blank` instead of closing it (`close --force` closes). A tab that refuses to leave or close is reported as STUCK.
+- **Form filler and handoff:** keeps the group's anchor tab, hands off instead of reopening a signed-in Workday tab, and rechecks the scout's tracker status before applying.
+- **Cheaper Greenhouse forms:** the filler loads its browser tools in one call and reads `reference/ats/greenhouse-digest.md`; new `scripts/greenhouse_fill.js` fills the text fields in one call.
+- **Cheaper form filling:** the filler reads a short digest (`reference/ats/_digest.md`) instead of the run skill and `_core.md`, and gets only the tools it uses.
+- **Form and source notes:** ADP resume upload, Workday and Oracle sign-ins stay in their tab, Greenhouse embed forms show no job title, Glassdoor recruiter matches.
+- `.gitignore` covers personal summary files at the repo root and local drafts and archives.
+
 ## v0.16.1 — 12 November 2026
 
 Two of 0.16.0's checks could send a run the wrong way without saying so, and

@@ -1,5 +1,7 @@
 # Greenhouse
 
+The form filler reads `greenhouse-digest.md`, not this file. A rule changed here is changed in the digest too.
+
 - **The phone must be typed for real; a native setter fills the display and nothing else.** Measured 25 Sept (Parloa, `job-boards.eu.greenhouse.io`): setting `#phone` with the native setter rendered the number correctly formatted, with the right country flag already selected, and the submit still failed with **"Phone is required."** plus **"Select a country"** under `#country`. `#country` stayed empty the whole time. Fix: click the phone field, `cmd+a`, `BackSpace`, then `computer type` the national number. The flag and dial code are picked up from the existing selection, `#country` stays visibly empty, and the next submit passes. Don't chase the country dropdown; it isn't the blocker.
 - **Greenhouse error text is stale between submits.** The "Phone is required." / "Select a country" labels stay painted after the field is fixed and only clear on the next submit, so a post-fix error scan will report a blocker that no longer exists. Submit again and read the result rather than trusting the banner.
 - **Select-type questions are comboboxes with no `<select>` and no readable `.value`.** `document.getElementById('question_<id>').value` returns `''` whether the question is answered or not. Drive them by coordinate: screenshot, click the row, screenshot the open list, click the option, and verify from the screenshot. `aria-controls` is null, so there's no listbox to query.
@@ -111,3 +113,5 @@
 - **The `Remove` button under an attached file does not respond to clicks while that stale error is showing** — not to a ref click, not to a coordinate click on the button in a fresh screenshot. To swap a CV, **reload the posting URL and refill**: the whole form is a setter pass plus one upload, so a rebuild is faster than fighting the AJAX, and it clears the error too.
 
 - **Drupal-wrapped tenants can carry a visible reCAPTCHA v2.** Measured 2 Oct on okta.com: native `<select>`s and plain inputs that take the setter, Drupal AJAX file upload (a Remove button appears when it lands), and a `g-recaptcha` box 78px tall, which is the "I'm not a robot" checkbox. Fill everything, leave the tab open, hand off for the tick and Submit.
+
+- **Embed form for a tenant that redirects its board URL** (`job-boards.greenhouse.io/embed/job_app?for=<board>&token=<job id>`): measured 28 Nov 2026, the embed page shows no job title, only the form, so the candidate cannot tell from the page which role it is. Title the tab with the role (`Seekter · <Company> · <Role>`) and name the role when handing off.
