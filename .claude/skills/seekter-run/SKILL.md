@@ -43,6 +43,8 @@ Then:
 
 ## 1. Source order: mandatory, every run
 
+**Short paths.** One job: `node scripts/preflight.mjs --json <file {url, company}>` (GO or STOP; §2 rules the scripts cannot judge still apply), then the `seekter-form-filler` agent with the printed posting file and `APPLY-PROFILE` line, then on `SUBMITTED` `node scripts/applied.mjs --json <record.json>` (the §7 record). Searching: run the sweeps, then `node scripts/top.mjs` (may run through the `scout` agent). Whenever `profile/profile.md` changes, regenerate `profile/apply.md` (its condensed sections 1-9).
+
 **`sources.sweep: false` in `profile/settings.json` switches off every search below: steps 1, 2 and 3, and the LinkedIn alert emails.** Only the handoff queue (step −1) and the user's own links (step 0) run; the report's source table marks the others `off (sources.sweep)`, and that is not a failed run. With `sweep` true, all steps run as before.
 
 **Run modes.** `scan` (the user or a scheduled cycle says "scan only"): steps 0-3 run, every candidate goes through the §2 hard filters, and no form opens. When `scout.intake` is set in `profile/settings.json`, the survivors are written there for the scout to score (`reference/sources/handoff.md` → "Scan for the scout"); otherwise they go to `runs/<date>/queue-A.md` as usual. `apply`: step −1, step 0 and the queue only, no sweeps. No mode named: everything, as below.

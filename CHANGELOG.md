@@ -8,6 +8,9 @@ same text.
 
 For candidates who run a second job agent beside Seekter, or stop runs half-way.
 
+- `same_company_days: false` in the settings turns the same-company window off; a live interview or offer still holds.
+- `/seekter-apply <url>` applies to one job without loading the full run skill, and a `seekter-searcher` agent (Haiku) searches outside the main chat and returns at most five jobs. Neither has had a live run yet.
+- **Fewer tokens per application.** New `preflight.mjs`, `applied.mjs` and `top.mjs`; the form filler reads a condensed `profile/apply.md`; freehire Greenhouse rows without a URL get one.
 - **Scan, score, apply.** `/seekter-run` takes a run mode: `scan` sweeps and filters without opening a form and hands the survivors to a scout's intake through the scout's own writer (new setting `scout.intake`; `reference/sources/handoff.md` → "Scan for the scout"); `apply` works the handoff queue and the queue only.
 - **LinkedIn postings resolved to the employer's form.** New `seekter-job-resolver` agent (Haiku): the external apply link, the watchlist board, the careers site, then Indeed; returns FOUND, EASYAPPLY or NOT_FOUND. Easy Apply stays the user's.
 - **Weekly cap per application system.** New setting `apply_cap` (`per_site_per_week`, `per_run`; null = none), counted with `stats --by ats --since <monday>`. Over the cap = queued, not skipped.
@@ -28,6 +31,8 @@ For candidates who run a second job agent beside Seekter, or stop runs half-way.
 - **New setting `location_keep`:** an optional regex on each watchlist posting's location. A posting with no location, or only a count such as "2 Locations", is kept; empty means every location.
 - **Closing a tab keeps the Claude tab group.** While other application tabs wait, `chrome_tabs.mjs close` and `sweep` park a finished tab on `about:blank` instead of closing it (`close --force` closes). A tab that refuses to leave or close is reported as STUCK.
 - **Form filler and handoff:** keeps the group's anchor tab, hands off instead of reopening a signed-in Workday tab, and rechecks the scout's tracker status before applying.
+- **Cheaper Greenhouse forms:** the filler loads its browser tools in one call and reads `reference/ats/greenhouse-digest.md`; new `scripts/greenhouse_fill.js` fills the text fields in one call.
+- **Cheaper form filling:** the filler reads a short digest (`reference/ats/_digest.md`) instead of the run skill and `_core.md`, and gets only the tools it uses.
 - **Form and source notes:** ADP resume upload, Workday and Oracle sign-ins stay in their tab, Greenhouse embed forms show no job title, Glassdoor recruiter matches.
 - `.gitignore` covers personal summary files at the repo root and local drafts and archives.
 

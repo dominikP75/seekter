@@ -1,5 +1,7 @@
 # Greenhouse
 
+The form filler reads `greenhouse-digest.md`, not this file. A rule changed here is changed in the digest too.
+
 - **The phone must be typed for real; a native setter fills the display and nothing else.** Measured 25 Sept (Parloa, `job-boards.eu.greenhouse.io`): setting `#phone` with the native setter rendered the number correctly formatted, with the right country flag already selected, and the submit still failed with **"Phone is required."** plus **"Select a country"** under `#country`. `#country` stayed empty the whole time. Fix: click the phone field, `cmd+a`, `BackSpace`, then `computer type` the national number. The flag and dial code are picked up from the existing selection, `#country` stays visibly empty, and the next submit passes. Don't chase the country dropdown; it isn't the blocker.
 - **Greenhouse error text is stale between submits.** The "Phone is required." / "Select a country" labels stay painted after the field is fixed and only clear on the next submit, so a post-fix error scan will report a blocker that no longer exists. Submit again and read the result rather than trusting the banner.
 - **Select-type questions are comboboxes with no `<select>` and no readable `.value`.** `document.getElementById('question_<id>').value` returns `''` whether the question is answered or not. Drive them by coordinate: screenshot, click the row, screenshot the open list, click the option, and verify from the screenshot. `aria-controls` is null, so there's no listbox to query.

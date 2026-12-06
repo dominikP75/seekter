@@ -20,6 +20,38 @@ const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SCRIPTS = path.join(REPO, "scripts");
 const TODAY = sk.isoDate(new Date());
 
+// ---------------------------------------------------------------- greenhouse fill script
+
+test("greenhouse fill matches by id or label, reports what it must not set, never clicks", () => {
+  const src = fs.readFileSync(path.join(SCRIPTS, "greenhouse_fill.js"), "utf8");
+  assert.doesNotMatch(src, /\.click\(|submit\(|\.checked\s*=[^=]/);
+  class Field {
+    constructor(id, label, o = {}) { Object.assign(this, { id, name: id, type: "text", className: "", tabIndex: 0, labels: [{ innerText: label }], _v: "" }, o); }
+    get value() { return this._v; }
+    set value(v) { this._v = v; }
+    getAttribute(n) { return this.attrs?.[n] ?? null; }
+    getBoundingClientRect() { return this.hide ? { width: 0, height: 0, right: 0 } : { width: 100, height: 20, right: 200 }; }
+    dispatchEvent() {}
+    closest() { return null; }
+  }
+  const fields = [
+    new Field("first_name", "First Name*"), new Field("question_1", "Why do you want to work here?*"),
+    new Field("question_2", "Sponsorship*", { className: "select__input" }), new Field("phone", "Phone", { type: "tel" }),
+    new Field("short", "Short", { attrs: { maxlength: "3" } }), new Field("consent", "I consent*", { type: "checkbox" }),
+    new Field("trap", "Website", { hide: true }), new Field("a", "Name"), new Field("b", "Name"),
+  ];
+  const window = {};
+  new Function("window", "document", "getComputedStyle", src)(window, { querySelector: () => null, querySelectorAll: () => fields }, () => ({}));
+  const r = JSON.parse(window.ghFill({ first_name: "Ann", "why do you want to work": "Because", question_2: "No", phone: "555", short: "toolong", consent: "yes", trap: "x", Name: "x", Why: "x" }));
+  assert.deepEqual(r.set, { first_name: "Ann", "why do you want to work": "Because" });
+  assert.deepEqual(r.select, { question_2: "No" });
+  assert.deepEqual(r.type, { phone: "555" });
+  assert.deepEqual(r.toolong, { short: 3 });
+  assert.deepEqual(r.nomatch, ["consent", "trap", "Name", "Why"]);
+  assert.deepEqual(r.required, ["question_2: Sponsorship*", "consent: I consent*"]);
+  assert.deepEqual(fields.filter((f) => ["trap", "a", "b", "short"].includes(f.id)).map((f) => f.value), ["", "", "", ""]);
+});
+
 // ---------------------------------------------------------------- job identity
 
 describe("job identity", () => {
@@ -1872,5 +1904,89 @@ describe("chrome tabs", async () => {
 
   test("the only tab of a window is never closed, even blank", () => {
     assert.deepEqual(sweepPlan([tab("1", "New Tab", "chrome://newtab/")]), []);
+  });
+});
+
+// ------------------------------------------------------- short apply path
+
+describe("preflight, applied, top", () => {
+  let tmp;
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), text); };
+  const read = (rel) => fs.readFileSync(path.join(tmp, rel), "utf8");
+  const node = (script, ...args) => {
+    const r = spawnSync(process.execPath, [path.join(tmp, "scripts", script), ...args], { cwd: tmp, encoding: "utf8",
+      env: { ...process.env, SEEKTER_HTTP: path.join(tmp, "http.mjs") } });
+    return { code: r.status, out: r.stdout + r.stderr };
+  };
+  const URL1 = "https://job-boards.greenhouse.io/acme/jobs/4567890";
+  const record = (over = {}) => put("r.json", JSON.stringify({ company: "Acme $(touch pwned)", role: "Analyst\n## x", url: URL1, ...over }));
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "seekter-short-"));
+    fs.cpSync(SCRIPTS, path.join(tmp, "scripts"), { recursive: true });
+    put("templates/settings.json", fs.readFileSync(path.join(REPO, "templates", "settings.json"), "utf8"));
+    put("profile/settings.json", JSON.stringify({ title_keep: "analyst", title_drop: "intern", chrome_app: "/nonexistent/Nope.app" }));
+    put("http.mjs", 'export default (u) => u.includes("/jobs/999") ? { status: 404, body: "{}" } : JSON.stringify({ title: "Analyst", location: { name: "Chicago" }, content: "Build models." });');
+    put("runs/open-tabs.md", `| opened | company | role | apply URL | tab title | state |\n|---|---|---|---|---|---|\n| d | Acme | Analyst | ${URL1} | t | filling |\n| d | Other | Analyst | https://x.example/jobs/1234567 | t | hand-off |\n`);
+  });
+  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  test("preflight says GO, then STOP once closed or tracked, and reports the apply profile", () => {
+    put("profile/profile.md", "p");
+    record({ role: undefined });
+    let r = node("preflight.mjs", "--json", "r.json");
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^GO\n/);
+    assert.match(r.out, /FILE .*\.txt\nAPPLY-PROFILE missing/);
+    assert.ok(r.out.trim().split("\n").length <= 8, r.out);
+    put("profile/apply.md", "a");
+    fs.utimesSync(path.join(tmp, "profile/apply.md"), 1, 1);
+    record({ url: URL1.replace("4567890", "999") });
+    r = node("preflight.mjs", "--json", "r.json");
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^STOP: CLOSED[\s\S]*APPLY-PROFILE stale/);
+    record();
+    node("applied.mjs", "--json", "r.json");
+    assert.match(node("preflight.mjs", "--json", "r.json").out, /^STOP: DUPLICATE/);
+  });
+
+  test("applied logs, drops only its tab row, notes status.md, and a refused add changes nothing", () => {
+    put("status.md", "# S\n\n## Top next actions\n1. x\n");
+    record({ applied: "2026-12-05" });
+    const r = node("applied.mjs", "--json", "r.json");
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(read("runs/open-tabs.md"), /4567890/);
+    assert.match(read("runs/open-tabs.md"), /Other/);
+    assert.match(read("status.md"), /## 5 Dec\n- Applied: Acme \$\(touch pwned\) · Analyst ## x\n\n## Top next/);
+    assert.ok(!fs.existsSync(path.join(tmp, "pwned")));
+    const before = [read("status.md"), read("runs/open-tabs.md")];
+    assert.notEqual(node("applied.mjs", "--json", "r.json").code, 0);
+    assert.deepEqual([read("status.md"), read("runs/open-tabs.md")], before);
+    put("status.md", "x\n".repeat(99));
+    record({ company: "Beta", url: "https://x.example/jobs/7654321" });
+    assert.match(node("applied.mjs", "--json", "r.json").out, /status\.md NOT updated/);
+    assert.equal(read("status.md"), "x\n".repeat(99));
+  });
+
+  test("top drops tracked and senior titles and keeps ten", () => {
+    record();
+    node("applied.mjs", "--json", "r.json");
+    const row = (n, title = "Analyst") => ({ company: `Co${n}`, title, location: "Chicago", url: `https://x.example/jobs/10000${n}` });
+    put("runs/2026-01-01/employers.json", JSON.stringify([row(99, "Old Analyst")]));
+    put("runs/2026-01-02/employers.json", JSON.stringify([{ ...row(0), url: URL1 }, row(1, "Senior Analyst"), row(2, "Analyst Intern"),
+      ...Array.from({ length: 12 }, (_, i) => row(i + 10))]));
+    const r = node("top.mjs");
+    assert.equal(r.code, 0, r.out);
+    const lines = r.out.trim().split("\n");
+    assert.equal(lines.length, 10, r.out);
+    assert.equal(lines[0], "Co10 | Analyst | Chicago | https://x.example/jobs/1000010");
+  });
+
+  test("freehire builds a missing Greenhouse url from external_id", () => {
+    put("profile/settings.json", JSON.stringify({ title_keep: "analyst", freehire: { queries: ["a"], categories: ["b"], regions: ["global"] } }));
+    put("http.mjs", `export default () => JSON.stringify({ data: [{ public_slug: "s", title: "Analyst", company: "Acme", url: "", source: "greenhouse", external_id: "acme:123", posted_at: new Date().toISOString() }] });`);
+    const r = node("freehire_sweep.mjs");
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /job-boards\.greenhouse\.io\/acme\/jobs\/123/);
   });
 });

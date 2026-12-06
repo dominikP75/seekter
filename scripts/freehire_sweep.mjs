@@ -83,7 +83,9 @@ async function sweep() {
     if (!keep.test(t) || drop.test(t)) { stats.title++; continue; }
     const age = ageDays(j.posted_at || j.created_at, now);
     if (age > window) { stats.stale++; continue; }
-    let url = (j.url || "").replace(/[?&]utm_[^&]*/g, "");
+    // Greenhouse rows can arrive without a url; external_id "<board>:<id>" names the posting.
+    const gh = j.source === "greenhouse" && /^([\w-]+):(\d+)$/.exec(j.external_id || "");
+    let url = (j.url || (gh ? `https://job-boards.greenhouse.io/${gh[1]}/jobs/${gh[2]}` : "")).replace(/[?&]utm_[^&]*/g, "");
     if (!url.includes("?")) url = url.replace("&", "?");
     if (tracked.has(jobKey(url))) { stats.tracked++; continue; }
     if (!ALL && seen.has(s)) { stats.seen++; continue; }
