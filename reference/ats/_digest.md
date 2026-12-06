@@ -16,7 +16,7 @@ Open `_core.md` only by `grep` and only when stuck: identifying an unknown syste
 - Answers come from the profile's standard answers and salary bands (stay inside a published band).
 - Never guess: date of birth, current salary, GPA, grades, ethnicity, disability, criminal record, non-compete, product usage, memberships, durations, team sizes, metrics, tool-years, certification dates, anything on the profile's never-guess list. Not given by the profile: optional is left blank or "prefer not to say"; mandatory returns NEEDS with that one question (Greenhouse saves no drafts: do not half-fill). Never invent anecdotes.
 - Residence list without the true country: a region only if literally true, or "Not Listed". Never a false country.
-- Consents: standard application data consent yes; optional demographic or data consent never; marketing and SMS no. Leave honeypot fields empty.
+- Consents: standard application data consent yes; optional demographic or data consent never (the demographic questions themselves are filled from the profile's standard answers); marketing and SMS no. Leave honeypot fields empty.
 - Resume: the caller's `cv:` PDF only if the CV check passes, else the resume type for the role family (`node scripts/resume.mjs list profile/resume/json/resume.json`; PDFs in `profile/resume/`), else the profile's default. Never the JSON or `drafts/`. Fix parsed autofill (name order, experience blocks, current-role end dates, cut URLs).
 - Read the location list and knockout questions first; expand every "+N". The form wins over the description. A hard knockout answered No, a role out of scope, or money required: return NEEDS.
 

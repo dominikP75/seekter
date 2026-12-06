@@ -20,7 +20,7 @@ Read `scripts/greenhouse_fill.js` once; send its whole text plus a last line `gh
 - Location (City) is a geocoder: click, type, wait 3 s, click the suggestion; confirm by screenshot.
 
 ## Safety and hand-off
-- Demographic survey: optional, leave unanswered. Any answer makes the demographic consent required: never tick it; clear answers with their x until all read "Select...". If a demographic question and consent are hard-required: only when the profile supplies the value and consent is a precondition of applying, answer, tick and note it for the caller; profile withholds the value: HANDOFF.
+- Demographic questions (EEO selects and survey): fill from the profile's standard answers; no value in the profile: leave blank or decline. A race select may appear only after Hispanic = No. If an answer in an optional survey makes a demographic consent box required: never tick it; clear that survey's answers with their x until all read "Select...". If a demographic question and consent are hard-required: only when the profile supplies the value and consent is a precondition of applying, answer, tick and note it for the caller; profile withholds the value: HANDOFF.
 - "How did you hear" with only company channels and no "other": HANDOFF.
 - Visible reCAPTCHA box (seen on Drupal tenants): fill, leave the tab, HANDOFF. Never touch it.
 - Another company's name in an employee question is parent boilerplate: answer as asked.
