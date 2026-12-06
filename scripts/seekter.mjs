@@ -575,6 +575,7 @@ function toInt(v) {
 export function sameCompanyDays() {
   try {
     const v = settings().same_company_days;
+    if (v === false) return false; // the candidate switched the window off
     return toInt(v === undefined ? 30 : v);
   } catch (e) {
     // Never silently: a broken file would otherwise turn a 90-day window into 30.
@@ -657,9 +658,9 @@ export function externalApps() {
 }
 
 function holding(records, days) {
-  const since = daysAgo(days);
+  const since = days === false ? null : daysAgo(days);
   return records.filter((r) => ALWAYS_HOLDING.includes(r.status) ||
-    (HOLDING.includes(r.status) && (r.applied || r.updated || "") >= since));
+    (since !== null && HOLDING.includes(r.status) && (r.applied || r.updated || "") >= since));
 }
 
 // A bare number is a LinkedIn job id, in `check` as in `check-many`.
@@ -895,7 +896,7 @@ function cmdSettings(a) {
   const problems = [];
   if (!["email", "read"].includes((cfg.linkedin || {}).mode)) problems.push("linkedin.mode must be email or read");
   const days = cfg.same_company_days;
-  if (typeof days !== "number" || !Number.isInteger(days) || days < 0) problems.push("same_company_days must be a whole number of days");
+  if (days !== false && (typeof days !== "number" || !Number.isInteger(days) || days < 0)) problems.push("same_company_days must be a whole number of days, or false");
   const exempt = cfg.same_company_exempt;
   if (exempt !== undefined && !(Array.isArray(exempt) && exempt.every((n) => typeof n === "string"))) problems.push("same_company_exempt must be a list of company names");
   const ext = cfg.external_trackers;
