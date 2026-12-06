@@ -11,3 +11,13 @@ runs/*
 __pycache__/
 *.pyc
 .claude/settings.local.json
+
+# Personal summary files at the root (personal data, never committed)
+/profile.md
+/status.md
+/CLAUDE.local.md
+/archive.md
+
+# Local drafts and archives
+/post/
+/seekter-main.zip

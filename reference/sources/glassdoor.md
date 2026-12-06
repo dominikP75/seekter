@@ -25,3 +25,8 @@ window.MORE=function(){var b=[...document.querySelectorAll('button')]
 - Verdict: **the home-country track only, at the cadence in the profile: one broad discipline keyword + the home `IN<id>`, "Show more" to the end.** It finds local jobs LinkedIn misses. Don't use it for remote, regional or relocation roles — its "Remote" location is US-anchored. Dedup caught everything it returned on a later run, so it earns its slot by coverage, not volume.
 
 **One-line verdict for the report card in `_core.md`:** home country only, one broad discipline keyword + the home `IN<id>`.
+
+## Recruiter matches (`/recruiter/matches`, signed in)
+- Glassdoor's "Recruiter" (beta, "Let the right jobs find you") shows a stack of matches built from the candidate's Glassdoor profile, one card at a time with **Pass / Save / Apply**. Never click Pass or Save: both change the candidate's account and train the recommender.
+- Read the whole stack without clicking: `fetch('/recruiter/matches',{headers:{RSC:'1'}})` returns the RSC payload. Each match has `jobListingId`, `title`, `location`, `locationType` (`S` = the US-anchored "Remote", `C` = a city), `min`/`max` pay, `isEasyApply`, `ageInDays` and per-factor scores (`jobFitScore`...). Employer names are not reliably next to `employerId`; get them and the description from `fetch('/job-listing/x?jl=<jobListingId>')` (`<title>` = "<Employer> hiring <Title> Job in <Location>"). Wait ~1.5 s between fetches.
+- The scores ignore years required, so read each description.

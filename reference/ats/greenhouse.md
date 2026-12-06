@@ -111,3 +111,5 @@
 - **The `Remove` button under an attached file does not respond to clicks while that stale error is showing** — not to a ref click, not to a coordinate click on the button in a fresh screenshot. To swap a CV, **reload the posting URL and refill**: the whole form is a setter pass plus one upload, so a rebuild is faster than fighting the AJAX, and it clears the error too.
 
 - **Drupal-wrapped tenants can carry a visible reCAPTCHA v2.** Measured 2 Oct on okta.com: native `<select>`s and plain inputs that take the setter, Drupal AJAX file upload (a Remove button appears when it lands), and a `g-recaptcha` box 78px tall, which is the "I'm not a robot" checkbox. Fill everything, leave the tab open, hand off for the tick and Submit.
+
+- **Embed form for a tenant that redirects its board URL** (`job-boards.greenhouse.io/embed/job_app?for=<board>&token=<job id>`): measured 28 Nov 2026, the embed page shows no job title, only the form, so the candidate cannot tell from the page which role it is. Title the tab with the role (`Seekter · <Company> · <Role>`) and name the role when handing off.
