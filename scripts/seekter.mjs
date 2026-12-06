@@ -37,6 +37,33 @@ export function isoDate(d) {
 }
 export const TODAY = isoDate(new Date());
 
+// The postings a sweep already listed on an earlier run (runs/seen-<name>.json, key -> first
+// date), so the next run does not triage the same 1,000+ postings again. Kept 30 days.
+export function seenStore(name) {
+  const file = path.join(ROOT, "runs", `seen-${name}.json`);
+  let seen = {};
+  try { seen = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* first run */ }
+  const cutoff = isoDate(new Date(Date.now() - 30 * 86400000));
+  for (const [k, d] of Object.entries(seen)) if (d < cutoff) delete seen[k];
+  return {
+    has: (k) => Object.hasOwn(seen, k),
+    add: (k) => { if (k && !Object.hasOwn(seen, k)) seen[k] = TODAY; },
+    save: () => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(seen)); },
+  };
+}
+
+// Today's candidates file keeps what earlier runs the same day listed (a rerun must not erase
+// untriaged rows); new rows go at the end so earlier --detail numbers still hold.
+export function mergeDay(file, rows) {
+  let day = [];
+  try { day = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* first run today */ }
+  const have = new Set(day.map((r) => r.url));
+  day.push(...rows.filter((r) => !have.has(r.url)));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(day, null, 1), "utf8");
+  return day;
+}
+
 function daysAgo(days) {
   const d = new Date();
   return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - days));

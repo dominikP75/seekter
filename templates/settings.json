@@ -27,6 +27,8 @@
   ],
   "title_keep": "",
   "title_drop": "junior|intern|graduate|werkstudent|praktik|apprentice|head of|director|vp of|chief",
+  "_location_keep": "Optional regex the employer watchlist sweep applies to each posting's location text (case-insensitive), so a large board such as a national bank lists only the places you can work. Empty = every location.",
+  "location_keep": "",
   "_sources": "sweep: true runs Seekter's own searches (freehire, the employer watchlist, HN, boards, LinkedIn). false skips all of them: only the handoff queue and links the user brings still run. Use false when another agent scouts for you.",
   "sources": {
     "sweep": true

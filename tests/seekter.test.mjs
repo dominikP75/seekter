@@ -840,6 +840,40 @@ describe("freehire sweep", () => {
     assert.ok(!urls.some((u) => u.includes("regions=")), urls.join("\n"));
   });
 
+  test("--window widens the age cut for one run and still drops tracked jobs", () => {
+    // The Friday catch-up reads the whole week; window_days stays 3 for the other runs.
+    const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
+    const job = (slug, d) => ({ slug, title: "Product Designer", posted_at: ago(d), url: `https://jobs.lever.co/acme/${slug}`, company: "Acme" });
+    http = fakeHttp(tmp, [], JSON.stringify({ data: [job("old", 5), job("new", 1), job("seen", 1)] }));
+    fs.writeFileSync(path.join(tmp, "seen.json"), JSON.stringify({ company: "Acme", role: "Product Designer", status: "applied",
+      url: "https://jobs.lever.co/acme/seen", source: "freehire", ats: "lever", apply_type: "company-site", location_fit: "A", fit: 4 }));
+    assert.equal(runIn(tmp, "seekter.mjs", ["add", "--json", path.join(tmp, "seen.json")]).rc, 0);
+    const slugs = (args) => {
+      fs.writeFileSync(path.join(tmp, "profile", "settings.json"), JSON.stringify({ title_keep: "designer",
+        freehire: { queries: ["product designer"], categories: ["design"], regions: ["global"] } }));
+      const r = runIn(tmp, "freehire_sweep.mjs", args, { env: http.env });
+      assert.equal(r.rc, 0, r.err);
+      const day = fs.readdirSync(path.join(tmp, "runs"))[0];
+      return JSON.parse(fs.readFileSync(path.join(tmp, "runs", day, "freehire.json"), "utf8")).map((o) => o.slug).sort();
+    };
+    assert.deepEqual(slugs([]), ["new"]);
+    // "new" was listed by the first run, so only the older posting the wider window reaches is new.
+    // The same day's file keeps what the first run listed.
+    assert.deepEqual(slugs(["--window", "7"]), ["new", "old"]);
+    assert.deepEqual(slugs(["--window", "7", "--all"]), ["new", "old"]);
+  });
+
+  test("a window that is not a number of days stops the sweep", () => {
+    fs.writeFileSync(path.join(tmp, "profile", "settings.json"), JSON.stringify({ title_keep: "designer",
+      freehire: { queries: ["product designer"], categories: ["design"], regions: ["global"] } }));
+    for (const args of [["--window", "week"], ["--window="]]) {
+      const r = runIn(tmp, "freehire_sweep.mjs", args, { env: http.env });
+      assert.notEqual(r.rc, 0);
+      assert.match(r.err, /window/);
+    }
+    assert.deepEqual(http.urls(), []);
+  });
+
   test("neither regions nor a home country stops the sweep", () => {
     const { rc, err, urls } = sweep({ regions: [], home_country: "" });
     assert.notEqual(rc, 0);
@@ -882,6 +916,42 @@ describe("employer sweep", () => {
     assert.match(r.out, /Senior Product Designer/);
     assert.doesNotMatch(r.out, /Interior/);
     assert.doesNotMatch(r.out, /Growth/);
+  });
+
+  test("location_keep drops postings outside the places the candidate can work", () => {
+    fs.writeFileSync(path.join(tmp, "profile", "settings.json"), JSON.stringify({ title_keep: "designer", title_drop: "interior",
+      location_keep: "remote", employers: [{ name: "Acme", ats: "greenhouse", slug: "acme" }] }));
+    const r = runIn(tmp, "employer_sweep.mjs", [], { env: http.env });
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.out, /4 postings → 2 candidates/);
+    fs.writeFileSync(path.join(tmp, "profile", "settings.json"), JSON.stringify({ title_keep: "designer", title_drop: "interior",
+      location_keep: "berlin", employers: [{ name: "Acme", ats: "greenhouse", slug: "acme" }] }));
+    assert.match(runIn(tmp, "employer_sweep.mjs", ["--all"], { env: http.env }).out, /4 postings → 0 candidates/);
+  });
+
+  test("a posting listed on an earlier run is not listed again", () => {
+    const watch = [{ name: "Acme", ats: "greenhouse", slug: "acme" }];
+    assert.match(sweep(watch).out, /4 postings → 2 candidates/);
+    const again = sweep(watch);
+    assert.match(again.out, /4 postings → 0 candidates/);
+    assert.match(again.out, /2 postings skipped: listed on an earlier run/);
+    const all = runIn(tmp, "employer_sweep.mjs", ["--all"], { env: http.env });
+    assert.match(all.out, /4 postings → 2 candidates/);
+  });
+
+  test("a second sweep the same day keeps the first one's candidates in the file", () => {
+    const watch = [{ name: "Acme", ats: "greenhouse", slug: "acme" }];
+    sweep(watch);
+    sweep(watch);
+    const day = fs.readdirSync(path.join(tmp, "runs")).find((d) => /^\d{4}-/.test(d));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, "runs", day, "employers.json"), "utf8")).length, 2);
+  });
+
+  test("a posting in several places is kept for reading, not dropped by location_keep", () => {
+    http = fakeHttp(tmp, [["boards-api.greenhouse.io/v1/boards/acme/", JSON.stringify({ jobs: [{ id: 9, title: "Designer", location: { name: "2 Locations" } }] })]], "{}");
+    fs.writeFileSync(path.join(tmp, "profile", "settings.json"), JSON.stringify({ title_keep: "designer",
+      location_keep: "chicago", employers: [{ name: "Acme", ats: "greenhouse", slug: "acme" }] }));
+    assert.match(runIn(tmp, "employer_sweep.mjs", [], { env: http.env }).out, /1 postings → 1 candidates/);
   });
 
   test("a wrong slug is reported, not guessed", () => {
@@ -1757,7 +1827,7 @@ describe("oracle provider", async () => {
 
 describe("chrome tabs", async () => {
   // Which tabs a sweep closes, decided without Chrome: job tabs only, the furthest copy stays.
-  const { sweepPlan, tabKey } = await import("../scripts/chrome_tabs.mjs");
+  const { sweepPlan, tabKey, closeAction } = await import("../scripts/chrome_tabs.mjs");
   const tab = (id, title, url, window = "1") => ({ window, id, title, url });
 
   test("a form step and its posting are one job", () => {
@@ -1780,7 +1850,24 @@ describe("chrome tabs", async () => {
     ];
     const done = new Set([tabKey("https://job-boards.greenhouse.io/acme/jobs/1234567")]);
     const closed = sweepPlan(tabs, done).map((t) => t.id).sort();
-    assert.deepEqual(closed, ["2", "3", "4", "5", "8"]);
+    // Blank tab 2 stays: tab 7 still waits, and a blank tab may be the one holding the group.
+    assert.deepEqual(closed, ["3", "4", "5", "8"]);
+  });
+
+  test("blank tabs close once no application tab waits", () => {
+    const tabs = [tab("1", "Watch a show", "https://example.com/show"), tab("2", "about:blank", "about:blank")];
+    assert.deepEqual(sweepPlan(tabs).map((t) => t.id), ["2"]);
+  });
+
+  test("a finished tab is parked while other application tabs are open, closed when it is the last", () => {
+    const tabs = [
+      tab("1", "Thank you for applying", "https://job-boards.greenhouse.io/acme/jobs/1/confirmation"),
+      tab("2", "career-ops · Seekter · Acme (waiting on you)", "https://myjobs.adp.com/acme/cx/app"),
+    ];
+    assert.equal(closeAction(tabs, "1"), "park");
+    assert.equal(closeAction([tabs[0]], "1"), "close");
+    // Already parked: nothing left to do, and not a page that "refused to leave".
+    assert.equal(closeAction([tab("3", "about:blank", "about:blank"), tabs[1]], "3"), "parked");
   });
 
   test("the only tab of a window is never closed, even blank", () => {

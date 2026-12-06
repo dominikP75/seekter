@@ -11,7 +11,8 @@
 //   node scripts/chrome_tabs.mjs find <url>         is this job open in any tab? exit 0 yes, 1 no
 //   node scripts/chrome_tabs.mjs sweep [--dry-run]  close dead job tabs (below); prints each one
 //   node scripts/chrome_tabs.mjs waiting            how many tabs end "(waiting on you)"
-//   node scripts/chrome_tabs.mjs close <tab id>     close one tab without dissolving the Claude group
+//   node scripts/chrome_tabs.mjs close <tab id> [--force]  close one tab, or park it (about:blank)
+//                                                   while other application tabs still wait
 //
 // sweep closes only job-site tabs (an application system, a LinkedIn or Indeed job page, a
 // Workday maintenance page) and blank New Tabs; a personal tab is never touched. Closed:
@@ -29,7 +30,20 @@ const LISTING = /\/jobs\/?(\?.*)?$|\/search(\/|\?|$)|\/search-results|[?&](q|key
 const DONE = new Set(["applied", "interviewing", "offer", "rejected", "closed", "skipped"]);
 
 const isJobTab = (t) => JOB_SITE.test(t.url) || !!atsFromUrl(t.url) || MAINTENANCE.test(t.title);
-const isBlank = (t) => /^chrome:\/\/newtab/.test(t.url);
+const isBlank = (t) => /^(chrome:\/\/newtab|about:blank)/.test(t.url);
+const isSeekterTab = (t) => /Seekter ·|\(waiting on you\)/.test(t.title);
+
+// The Claude group lives only as long as a tab the extension itself opened. Closing that tab —
+// through the extension or through Chrome — dissolves the group, and every tab the user dragged
+// in (signed-in forms) falls out of reach. Measured 1 Dec 2026, twice: closing finished tabs
+// mid-batch stranded the ADP, Indeed and SuccessFactors forms still waiting. So while any other
+// application tab is open, a finished tab is parked on about:blank (it stays, the group stays)
+// instead of closed; the last one, or `--force`, really closes.
+export function closeAction(tabs, id) {
+  const others = tabs.filter((t) => t.id !== String(id));
+  if (!others.some(isSeekterTab)) return "close";
+  return tabs.some((t) => t.id === String(id) && isBlank(t)) ? "parked" : "park";
+}
 
 // The posting a tab belongs to, with the form steps cut off: /apply/section/1, /apply/email,
 // /applyManually, /login, iCIMS /form?step= all key to the posting itself.
@@ -47,8 +61,10 @@ export function sweepPlan(tabs, done = new Set()) {
   const perWindow = new Map();
   for (const t of tabs) perWindow.set(t.window, (perWindow.get(t.window) || 0) + 1);
   const keep = new Map();
+  // A blank tab may be a parked one holding the Claude group together (closeAction).
+  const batchOpen = tabs.some(isSeekterTab);
   for (const t of tabs) {
-    if (isBlank(t)) { if (perWindow.get(t.window) > 1) close.push({ ...t, why: "blank tab" }); continue; }
+    if (isBlank(t)) { if (perWindow.get(t.window) > 1 && !batchOpen) close.push({ ...t, why: "blank tab" }); continue; }
     if (!isJobTab(t)) continue;
     if (MAINTENANCE.test(t.title) || MAINTENANCE.test(t.url)) { close.push({ ...t, why: "maintenance page" }); continue; }
     // A Workday site can be named "Search" (/en-US/Search/job/...): a job or form path is never a listing.
@@ -98,6 +114,32 @@ function closeTab(t) {
   osa(`tell application "${app()}" to close (first tab of (first window whose id is ${Number(t.window)}) whose id is ${Number(t.id)})`);
 }
 
+function parkTab(t) {
+  osa(`tell application "${app()}" to set URL of (first tab of (first window whose id is ${Number(t.window)}) whose id is ${Number(t.id)}) to "about:blank"`);
+}
+
+// The tab as Chrome reports it a moment after a close or park, or undefined once it is gone.
+function settle(id) {
+  execFileSync("sleep", ["1.5"]);
+  return listTabs().find((x) => x.id === String(id));
+}
+
+// Close one tab, or park it while others wait. Used by `close` and `sweep` alike.
+function closeOrPark(t, tabs, force = false) {
+  const action = force ? "close" : closeAction(tabs, t.id);
+  if (action === "parked") return { ok: true, line: `parked  ${t.title} (already blank)` };
+  if (action === "park") {
+    parkTab(t);
+    // A page with a leave-site guard (Indeed SmartApply) ignores Chrome's own navigate and close.
+    const after = settle(t.id);
+    if (after && after.url === t.url) return { ok: false, line: `STUCK   ${t.title} (page refused to leave; close it by hand)` };
+    return { ok: true, line: `parked  ${t.title} (other application tabs still open; closing could dissolve the Claude group)` };
+  }
+  closeTab(t);
+  if (settle(t.id)) return { ok: false, line: `STUCK   ${t.title} (page refused to close; close it by hand)` };
+  return { ok: true, line: `closed  ${t.title}` };
+}
+
 function doneKeys() {
   const s = new Set();
   for (const r of allApps()) if (DONE.has(r.status)) for (const u of [r.url, r.job_key]) if (u) s.add(u.includes("://") ? tabKey(u) : u);
@@ -121,11 +163,12 @@ function main(argv) {
     // Close one tab by id through Chrome itself. The extension's own close deletes its whole
     // group once the last tab it opened is gone, and every tab the user dragged in falls out
     // of reach (measured 28 Nov 2026, twice). Closing here leaves the group alone.
-    const t = listTabs().find((x) => x.id === String(rest[0]));
+    const tabs = listTabs();
+    const t = tabs.find((x) => x.id === String(rest[0]));
     if (!t) { console.log(`NONE  no tab ${rest[0]}`); return 1; }
-    closeTab(t);
-    console.log(`closed  ${t.title}`);
-    return 0;
+    const r = closeOrPark(t, tabs, rest.includes("--force"));
+    console.log(r.line);
+    return r.ok ? 0 : 1;
   }
   if (cmd === "waiting") {
     console.log(listTabs().filter((t) => /\(waiting on you\)/.test(t.title)).length);
@@ -135,13 +178,14 @@ function main(argv) {
     const dry = rest.includes("--dry-run");
     const plan = sweepPlan(listTabs(), doneKeys());
     for (const t of plan) {
-      if (!dry) { try { closeTab(t); } catch (e) { console.log(`FAILED ${t.title}: ${e.message.split("\n")[0]}`); continue; } }
-      console.log(`${dry ? "would close" : "closed"}  ${t.why} | ${t.title}`);
+      if (dry) { console.log(`would close  ${t.why} | ${t.title}`); continue; }
+      try { console.log(`${closeOrPark(t, listTabs()).line} | ${t.why}`); }
+      catch (e) { console.log(`FAILED ${t.title}: ${e.message.split("\n")[0]}`); }
     }
-    console.log(`${plan.length} tab(s) ${dry ? "to close" : "closed"}`);
+    console.log(`${plan.length} tab(s) ${dry ? "to close" : "handled"}`);
     return 0;
   }
-  console.error("usage: chrome_tabs.mjs list | find <url> | sweep [--dry-run] | waiting | close <tab id>");
+  console.error("usage: chrome_tabs.mjs list | find <url> | sweep [--dry-run] | waiting | close <tab id> [--force]");
   return 2;
 }
 

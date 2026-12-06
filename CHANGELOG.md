@@ -23,6 +23,13 @@ For candidates who run a second job agent beside Seekter, or stop runs half-way.
 - **One tab group per run.** A home tab keeps the group alive, since closing a group's last tab deletes it. Every application tab is titled `Seekter · <Company>`, and tabs outside the run's group (another agent's, the candidate's) are never touched.
 - **Resuming without duplicate tabs.** Every application tab is written to `runs/open-tabs.md` when it opens. The next run lists the ones it cannot reach, waits for the candidate to close them, then reopens each once and finishes them before any new posting.
 - Paylocity: work-history dates must be typed for real (the setter leaves them empty on the review page); custom dropdowns are picked by option element, not by coordinate.
+- **Sweeps stop repeating themselves.** The freehire and employer watchlist sweeps remember what they listed (`runs/seen-<name>.json`, kept 30 days) and skip it on later runs; `--all` shows everything again. A second sweep the same day adds to that day's file instead of overwriting it.
+- **`freehire_sweep.mjs --window DAYS`** overrides `freehire.window_days` for one run. A value that is not a whole number stops the run instead of turning the age cut off.
+- **New setting `location_keep`:** an optional regex on each watchlist posting's location. A posting with no location, or only a count such as "2 Locations", is kept; empty means every location.
+- **Closing a tab keeps the Claude tab group.** While other application tabs wait, `chrome_tabs.mjs close` and `sweep` park a finished tab on `about:blank` instead of closing it (`close --force` closes). A tab that refuses to leave or close is reported as STUCK.
+- **Form filler and handoff:** keeps the group's anchor tab, hands off instead of reopening a signed-in Workday tab, and rechecks the scout's tracker status before applying.
+- **Form and source notes:** ADP resume upload, Workday and Oracle sign-ins stay in their tab, Greenhouse embed forms show no job title, Glassdoor recruiter matches.
+- `.gitignore` covers personal summary files at the repo root and local drafts and archives.
 
 ## v0.16.1 — 12 November 2026
 
